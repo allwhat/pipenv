@@ -1,0 +1,85 @@
+diff --git a/pipenv/patched/pip/_internal/index/collector.py b/pipenv/patched/pip/_internal/index/collector.py
+--- a/pipenv/patched/pip/_internal/index/collector.py
++++ b/pipenv/patched/pip/_internal/index/collector.py
+@@ -393,9 +393,11 @@
+         self,
+         session: PipSession,
+         search_scope: SearchScope,
++        index_lookup: dict[str, list[str]] | None = None,
+     ) -> None:
+         self.search_scope = search_scope
+         self.session = session
++        self.index_lookup = index_lookup or {}
+ 
+     @classmethod
+     def create(
+@@ -403,6 +405,7 @@
+         session: PipSession,
+         options: Values,
+         suppress_no_index: bool = False,
++        index_lookup: dict[str, list[str]] | None = None,
+     ) -> LinkCollector:
+         """
+         :param session: The Session to use to make requests.
+@@ -424,10 +427,12 @@
+             find_links=find_links,
+             index_urls=index_urls,
+             no_index=options.no_index,
++            index_lookup=index_lookup,
+         )
+         link_collector = LinkCollector(
+             session=session,
+             search_scope=search_scope,
++            index_lookup=index_lookup,
+         )
+         return link_collector
+ 
+diff --git a/pipenv/patched/pip/_internal/models/search_scope.py b/pipenv/patched/pip/_internal/models/search_scope.py
+--- a/pipenv/patched/pip/_internal/models/search_scope.py
++++ b/pipenv/patched/pip/_internal/models/search_scope.py
+@@ -23,6 +23,8 @@
+     find_links: list[str]
+     index_urls: list[str]
+     no_index: bool
++    index_lookup: dict[str, list[str]] | None = None
++    index_restricted: bool = False
+ 
+     @classmethod
+     def create(
+@@ -30,6 +32,8 @@
+         find_links: list[str],
+         index_urls: list[str],
+         no_index: bool,
++        index_lookup: dict[str, list[str]] | None = None,
++        index_restricted: bool = False,
+     ) -> "SearchScope":
+         """
+         Create a SearchScope object after normalizing the `find_links`.
+@@ -64,6 +68,8 @@
+             find_links=built_find_links,
+             index_urls=index_urls,
+             no_index=no_index,
++            index_lookup=index_lookup or {},
++            index_restricted=index_restricted,
+         )
+ 
+     def get_formatted_locations(self) -> str:
+@@ -121,4 +127,17 @@
+                 loc = loc + "/"
+             return loc
+ 
+-        return [mkurl_pypi_url(url) for url in self.index_urls]
++        index_urls = self.index_urls
++        canonical_name = canonicalize_name(project_name)
++        project_index_urls = None
++        if self.index_lookup:
++            project_index_urls = self.index_lookup.get(canonical_name)
++            if project_index_urls is None:
++                project_index_urls = self.index_lookup.get(project_name)
++
++        if project_index_urls is not None:
++            index_urls = project_index_urls
++        elif self.index_restricted and self.index_urls:
++            index_urls = [self.index_urls[0]]
++
++        return [mkurl_pypi_url(url) for url in index_urls]

@@ -1,0 +1,13 @@
+# Generated files
+requirements.txt
+Pipfile.lock
+stats.csv
+benchmark-results.json
+*-results.json
+
+# Timing data
+timings/
+
+# Virtual environments
+.venv/
+__pycache__/
